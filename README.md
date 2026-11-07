@@ -2,6 +2,10 @@
 
 # 🛵 LAST MILE
 
+<!-- hub-link -->
+> Part of [Chris's app hub](https://chrisbrooksbank-hub.netlify.app) - a directory of all my deployed apps.
+<!-- /hub-link -->
+
 ### *an endless night shift as a London delivery rider, seen over the handlebars*
 
 [![live demo](https://img.shields.io/badge/live-demo-ff5a5f?style=flat-square)](https://last-mile-london-ride.netlify.app/)
