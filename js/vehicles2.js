@@ -30,71 +30,54 @@ function emergLights(v) {
 }
 
 // ---------- the delivery moped ----------
-// Extrude a convex side profile [[z, y], ...] (counter-clockwise seen from +x) between x0 and x1, culling back faces.
-function extrudeZY(ox, oz, prof, x0, x1, col, dm, gloss) {
-  const n = prof.length, cz = camL.z - oz, cy = cam.h;
-  for (let i = 0; i < n; i++) {
-    const a = prof[i], b = prof[(i + 1) % n], ez = b[0] - a[0], ey = b[1] - a[1], L = Math.hypot(ez, ey) || 1, nz = ey / L, ny = -ez / L;
-    if (nz * (cz - a[0]) + ny * (cy - a[1]) <= 0) continue;
-    const k = .72 + .38 * ny + .08 * nz;
-    poly(shade(col, dm, k), [ox + x0, a[1], oz + a[0], ox + x1, a[1], oz + a[0], ox + x1, b[1], oz + b[0], ox + x0, b[1], oz + b[0]]);
+// Parked view uses the same material and lighting passes as traffic.
+function parkedMoped(m){
+  const teal=[-16,-145,-129],rubber=[18,21,26],metal=[139,154,169],black=[-27,-32,-38];
+  for(const z of [-.64,.66]){
+    m.oval(0,.27,z,.082,.27,.27,rubber,28);
+    for(const side of [-1,1]){
+      const x=side*.071;
+      m.oval(x,.27,z,.012,.178,.178,metal,28);
+      m.oval(x+side*.009,.27,z,.011,.156,.156,black,24);
+      for(let i=0;i<6;i++){
+        const a=i*TAU/6;
+        m.oval(x+side*.018,.27+.084*Math.cos(a),z+.084*Math.sin(a),.014,.081,.014,metal,8,a);
+      }
+      m.oval(x+side*.02,.27,z,.017,.067,.067,metal,16);
+      if(z>0)m.rings(x,.27,z,[[0,.022,.022],[.32,.028,.028],[.59,.019,.019]],metal,10,-.14);
+    }
   }
-  const sx = camL.x > ox + x1 ? x1 : camL.x < ox + x0 ? x0 : null;
-  if (sx === null) return;
-  const pts = []; for (const p of prof) pts.push(ox + sx, p[1], oz + p[0]);
-  poly(shade(col, dm, .84), pts);
-  if (gloss && dm < 14) { // a soft highlight along the upper half of the panel
-    const top = []; let ymax = -1, ymin = 9; for (const p of prof) { ymax = Math.max(ymax, p[1]); ymin = Math.min(ymin, p[1]); }
-    const cut = ymin + (ymax - ymin) * .62; for (const p of prof) if (p[1] >= cut) top.push(ox + sx + (sx > 0 ? .002 : -.002), p[1] - .015, oz + p[0]);
-    if (top.length >= 3) poly('rgba(255,255,255,' + (.12 * env.amb).toFixed(3) + ')', top);
+  m.box(0,.303,.18,.35,.088,.68,black);
+  for(let i=-4;i<=4;i++)m.box(i*.034,.35,.24,.015,.012,.34,rubber);
+  m.oval(0,.59,-.32,.218,.26,.549,teal,22,.14);
+  m.oval(0,.805,-.323,.204,.104,.509,rubber,24,.025);
+  m.oval(0,.662,.538,.204,.404,.112,teal,22,.146);
+  m.oval(0,.613,.674,.115,.065,.23,black,18);
+  m.oval(0,1.016,.614,.219,.147,.148,teal,22);
+  m.oval(0,1.014,.731,.161,.09,.056,metal,18);
+  m.oval(0,1.017,.756,.142,.072,.043,[208,225,234],20);
+  m.box(0,1.085,.552,.69,.041,.045,metal);
+  for(const s of [-1,1]){
+    m.box(s*.31,1.086,.55,.155,.058,.06,rubber);
+    m.box(s*.306,1.109,.64,.177,.018,.02,metal);
+    m.box(s*.244,1.212,.584,.014,.26,.014,black);
+    m.oval(s*.25,1.362,.591,.094,.06,.032,black,16);
+    m.oval(s*.25,1.362,.571,.083,.049,.019,[-86,-105,-124],16);
+    m.oval(s*.184,.946,.65,.038,.024,.057,[220,133,54],10);
+    m.oval(s*.15,.44,-.577,.066,.065,.263,black,16,.33);
   }
+  m.box(0,.875,-.692,.398,.065,.485,black);
+  m.box(0,1.138,-.697,.542,.454,.56,[15,151,134]);
+  m.box(0,1.357,-.697,.558,.069,.577,black);
+  m.box(0,1.397,-.697,.552,.03,.572,[22,167,141]);
+  for(const s of [-1,1]){
+    m.box(s*.245,1.139,-.697,.039,.432,.578,rubber);
+    m.box(0,1+s*.018,-.697,.545,.022,.567,[216,222,208]);
+  }
+  m.box(0,1.314,-.985,.088,.085,.029,black);
+  m.box(0,.708,-.862,.241,.075,.05,[193,28,21]);
+  m.box(0,.581,-.877,.2,.132,.014,[230,193,47]);
 }
-const WHEEL_PROF = (() => { const a = []; for (let i = 0; i < 18; i++) { const t = i / 18 * TAU; a.push([Math.cos(t) * .27, .27 + Math.sin(t) * .27]); } return a; })();
-const HUB_PROF = WHEEL_PROF.map(p => [p[0] * .62, .27 + (p[1] - .27) * .62]);
-// y: base height (kerb height when it is parked up on the pavement) - done by lowering the eye for the draw
-function drawMoped(x, z, y) {
-  const h0 = cam.h; cam.h -= y || 0;
-  try { mopedModel(x, z); } finally { cam.h = h0; }
-}
-function mopedModel(x, z) {
-  const teal = [30, 170, 150], dk = [38, 43, 50], blk = [16, 17, 19], chrome = [150, 156, 162];
-  toCam(x, z); const dm = Math.max(_rz, NEAR);
-  const hub = (wz, hx) => {
-    if (Math.abs(camL.x - x) < hx) return; const sx = x + (camL.x > x ? hx : -hx), a = [], b = [];
-    for (const p of HUB_PROF) { a.push(sx, p[1], wz + p[0]); b.push(sx, .27 + (p[1] - .27) * .3, wz + p[0] * .3); }
-    poly(shade(chrome, dm, 1), a); poly(shade([60, 64, 70], dm, 1), b);
-  };
-  // contact shadow
-  const sh = []; for (let i = 0; i < 12; i++) { const t = i / 12 * TAU; sh.push(x + Math.cos(t) * .34, .005, z + .02 + Math.sin(t) * 1.02); }
-  poly('rgba(0,0,0,' + (.22 + .18 * env.amb).toFixed(3) + ')', sh);
-  const parts = [
-    [-.64, .27, () => { extrudeZY(x, z - .64, WHEEL_PROF, -.06, .06, blk, dm); hub(z - .64, .062); }],
-    [.66, .27, () => { extrudeZY(x, z + .66, WHEEL_PROF, -.055, .055, blk, dm); hub(z + .66, .057); }],
-    [.25, .32, () => extrudeZY(x, z, [[.08, .28], [.52, .28], [.52, .35], [.08, .35]], -.16, .16, [28, 30, 34], dm)],                         // floorboard
-    [-.35, .6, () => extrudeZY(x, z, [[-.42, .3], [.12, .38], [.2, .62], [.12, .8], [-.7, .8], [-.86, .62], [-.84, .44]], -.17, .17, dk, dm, true)], // rear body
-    [-.3, .86, () => extrudeZY(x, z, [[-.74, .8], [.14, .8], [.1, .88], [-.58, .92], [-.74, .87]], -.15, .15, blk, dm)],                         // seat
-    [.68, .65, () => extrudeZY(x, z, [[.64, .26], [.72, .26], [.8, 1.0], [.72, 1.0]], -.035, .035, [42, 46, 52], dm)],                          // fork
-    [.62, .68, () => extrudeZY(x, z, [[.46, .3], [.62, .32], [.74, .62], [.8, 1.04], [.64, 1.08], [.52, .72]], -.2, .2, teal, dm, true)],         // leg shield
-    [.7, 1.1, () => {                                                                                                                            // bars, mirrors, headlight
-      box(x - .35, x + .35, 1.07, 1.11, z + .63, z + .68, blk); box(x - .36, x - .26, 1.06, 1.12, z + .62, z + .69, [24, 24, 26]); box(x + .26, x + .36, 1.06, 1.12, z + .62, z + .69, [24, 24, 26]);
-      for (const s of [-1, 1]) { box(x + s * .25 - .01, x + s * .25 + .01, 1.1, 1.34, z + .64, z + .66, blk); box(x + s * .27 - .06, x + s * .27 + .06, 1.3, 1.39, z + .63, z + .67, [30, 32, 36]); }
-      box(x - .1, x + .1, .9, 1.08, z + .7, z + .84, teal);
-      const hp = Pw(x, .99, z + .845); if (hp && camL.z > z + .84) { const r = Math.max(1.5, F / hp[2] * .055); ctx.fillStyle = env.lamp > .2 || scene.headlight > .3 ? emit([255, 250, 225], hp[2], 1) : shade([220, 222, 214], hp[2], 1.1); ctx.beginPath(); ctx.ellipse(hp[0], hp[1], r * 1.3, r, 0, 0, TAU); ctx.fill(); }
-    }],
-    [-.66, 1.18, () => {                                                                                                                         // delivery box
-      box(x - .2, x + .2, .86, .92, z - .86, z - .44, [26, 28, 30]);
-      const b = box(x - .26, x + .26, .92, 1.46, z - .94, z - .38, teal); if (!b) return;
-      if (b.fzs < 0) { const zz = z - .941; fr('z', zz, x - .26, x + .26, 1.3, 1.315, shade([10, 60, 52], b.dm)); const c = Pw(x, 1.16, zz); if (c) { const r = F / c[2] * .08; ctx.fillStyle = shade([244, 244, 238], c[2]); ctx.beginPath(); ctx.arc(c[0], c[1], r, 0, TAU); ctx.fill(); } }
-      if (b.fxs) { const xx = b.fxs < 0 ? x - .261 : x + .261; fr('x', xx, z - .94, z - .38, 1.3, 1.315, shade([10, 60, 52], b.dm)); fr('x', xx, z - .86, z - .46, 1.0, 1.06, shade([244, 244, 238], b.dm, .95)); }
-    }],
-    [-.88, .7, () => { box(x - .1, x + .1, .66, .74, z - .9, z - .86, [120, 20, 22]); box(x - .09, x + .09, .5, .6, z - .9, z - .87, [230, 214, 90]); }],
-  ];
-  // painter's order inside the model
-  const order = parts.map(p => { toCam(x, z + p[0]); return { d: _rz + Math.abs(camL.x - x) * .02 - p[1] * .001, f: p[2] }; }).sort((a, b) => b.d - a.d);
-  for (const o of order) o.f();
-  const p = Pw(x, .7, z - .91); if (p && camL.z < z - .9) glow(p[0], p[1], Math.max(5, F / p[2] * .3), [255, 40, 30], .35 + .3 * env.night);
-}
-function drawScooter(x, z) { drawMoped(x, z, R.onPave ? .125 : 0); }
 
 // ---------- cyclists ----------
 function drawCyclist(v) {
@@ -128,7 +111,7 @@ function drawHeadlight(dt) {
   // The beam is rendered as a light map (how much light reaches each pixel), then the frame is multiplied by it:
   // the scene is copied through the map and added back, so dark asphalt stays dark, white lines and paint pop,
   // and cars, people and rain in the beam are lit rather than washed over.
-  const gain = hlOn * clamp(1.2 - env.amb, 0, 1) * 5.5; if (gain < .03) return;
+  const gain = hlOn * clamp(1.2 - env.amb, 0, 1) * 2.15; if (gain < .03) return;
   const W = cv.width, H = cv.height;
   if (!HLC || HLC.width !== W || HLC.height !== H) { HLC = document.createElement('canvas'); HLC.width = W; HLC.height = H; HLG = HLC.getContext('2d'); }
   const g = HLG, cx = CXs + cam.yawPx, lampH = .82, wet = clamp(env.wet, 0, 1);

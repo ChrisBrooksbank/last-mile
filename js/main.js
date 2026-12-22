@@ -14,8 +14,13 @@ function updateCamera(dt) {
     cam.z = R.z; cam.x = R.x + Math.sin(R.dist * .35) * .03;
     cam.h = scene.eyeH + Math.sin(R.dist * 2.1) * .008 * sp + (Math.sin(R.dist * 9.1) + Math.sin(R.dist * 13.7)) * .0035 * sp;
     cam.yawPx = 0;
-    if (T) { setHeading(T.th); cam.roll = T.s * .16 * Math.sin(Math.PI * T.u); }
-    else { setHeading(0); cam.roll = (R.x - R.tx) * .01; }
+    if (T) {
+      const look=bezD(T.P, Math.min(1,T.u+.075));
+      const lean=Math.sin(Math.PI*T.u)**2*Math.min(1,R.v/4);
+      setHeading(T.th+angNorm(Math.atan2(look.x,look.z)-T.th)*lean*.76);
+      cam.roll=T.s*.094*lean;
+      cam.h-=.045*lean;
+    } else { setHeading(0); cam.roll = (R.x - R.tx) * .01; }
     scene.pitch += ((R.braking ? .012 : 0) - scene.pitch) * (1 - Math.exp(-dt * 4));
     HZ = HZ0 + scene.pitch * SH;
   } else {
@@ -60,7 +65,6 @@ function render(dt) {
   scene.t += dt;
   if (scene.mode === 'street') {
     ctx.save();
-    ctx.translate(SW / 2, SH / 2); ctx.rotate(cam.roll || 0); ctx.scale(1.04, 1.04); ctx.translate(-SW / 2, -SH / 2);
     renderStreet(dt);
     ctx.restore();
     drawWeatherFx(dt, scene.rideActive);
@@ -115,7 +119,9 @@ resize();
   mainGen = mainStory();
 }
 document.getElementById('go').addEventListener('click', () => {
-  Snd.start(); shiftStarted = true; document.getElementById('intro').classList.add('gone');
+  Snd.start(); shiftStarted = true;
+  mutter('Right, let’s see what comes in.', 2.7);
+  document.getElementById('intro').classList.add('gone');
 });
 window.addEventListener('keydown', e => {
   if (e.key === 'm' || e.key === 'M') { Snd.start(); const m = Snd.toggleMute(); document.getElementById('mute').textContent = m ? 'Sound off' : 'Sound on'; }

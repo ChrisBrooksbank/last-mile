@@ -1,6 +1,6 @@
 'use strict';
 // Procedural building facades: each lot gets a painted albedo texture + an emissive (lit windows) texture,
-// which the renderer maps onto the wall in perspective-correct vertical slices.
+// sampled by the building shader using hardware mipmapping.
 const TX = { brick: {}, t0: 0 };
 function C2(w, h) { const c = document.createElement('canvas'); c.width = Math.max(1, w | 0); c.height = Math.max(1, h | 0); return c; }
 const rgbaS = (c, a) => 'rgba(' + (c[0] | 0) + ',' + (c[1] | 0) + ',' + (c[2] | 0) + ',' + a + ')';
@@ -20,13 +20,6 @@ function brickTile(col) {
     }
   }
   return TX.brick[key] = t;
-}
-
-function makeMip(tex, lv) {
-  const k = 1 / (1 << lv), A = C2(tex.W * k, tex.H * k), E = C2(tex.E.width * k, tex.E.height * k);
-  let g = A.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(tex.A, 0, 0, A.width, A.height);
-  g = E.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(tex.E, 0, 0, E.width, E.height);
-  return (tex.mips[lv] = { A, E });
 }
 
 function buildLotTex(S, l) {
@@ -223,7 +216,7 @@ function buildLotTex(S, l) {
   let g = a.createLinearGradient(0, H - 1.4 * ppm, 0, H); g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(0,0,0,.32)'); a.fillStyle = g; a.fillRect(0, H - 1.4 * ppm, W, 1.4 * ppm);
   for (let i = 0; i < 9; i++) { const bx = r.n() * len, bw = 1 + r.n() * 3; g = a.createLinearGradient(0, 0, 0, H); g.addColorStop(0, 'rgba(0,0,0,.0)'); g.addColorStop(1, 'rgba(0,0,0,' + (0.04 + r.n() * .06).toFixed(3) + ')'); a.fillStyle = g; a.fillRect(bx * ppm, 0, bw * ppm, H); }
   if (l.graffiti) for (let i = 0; i < 5; i++) { a.fillStyle = rgb(r.p([[230, 60, 120], [60, 200, 230], [240, 220, 40], [120, 220, 90]])); a.beginPath(); a.ellipse(r.r(.5, len - .5) * ppm, H - r.r(.5, 2.2) * ppm, ppm * r.r(.3, .9), ppm * r.r(.2, .5), r.n() * 3, 0, TAU); a.fill(); }
-  return { A, E, W, H, ppm, len, mips: [null, null, null] };
+  return { A, E, W, H, ppm, len };
 }
 
 // ---------- what's in the shop window ----------
@@ -304,13 +297,13 @@ function genericLotTex(l) {
   else if (!glass) { a.fillStyle = 'rgba(0,0,0,.35)'; a.fillRect.apply(a, mm(len * .5 - .5, 0, 1, 2.3)); }
   if (!glass) { a.fillStyle = 'rgba(232,226,212,.9)'; a.fillRect.apply(a, mm(0, l.h - .5, len, .5)); }
   const g = a.createLinearGradient(0, H - 1.2 * ppm, 0, H); g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(0,0,0,.3)'); a.fillStyle = g; a.fillRect(0, H - 1.2 * ppm, W, 1.2 * ppm);
-  return (GENTX[key] = { A, E, W, H, ppm, len, mips: [null, null, null], generic: true });
+  return (GENTX[key] = { A, E, W, H, ppm, len, generic: true });
 }
 const FLANK = {};
 function flankTex(l) {
   const hb = Math.max(3, Math.round(l.h)), key = l.pal + '|' + l.kind + '|' + l.col.map(v => v | 0).join(',') + '|' + hb + '|' + (l.graffiti ? 1 : 0);
   if (FLANK[key]) return FLANK[key];
-  const ppm = 14, W = 9 * ppm, H = hb * ppm, c = C2(W, H), a = c.getContext('2d'), r = new RNG(hash(hb, l.col[1], 7) * 1e9);
+  const ppm = 32, W = 9 * ppm, H = hb * ppm, c = C2(W, H), a = c.getContext('2d'), r = new RNG(hash(hb, l.col[1], 7) * 1e9);
   const glass = l.kind === 'glass';
   if (glass) { const g = a.createLinearGradient(0, 0, W, 0); g.addColorStop(0, rgb(mulc(l.col, .8))); g.addColorStop(1, rgb(mulc(l.col, .55))); a.fillStyle = g; a.fillRect(0, 0, W, H); a.fillStyle = 'rgba(20,28,40,.5)'; for (let x = 0; x < W; x += 1.5 * ppm) a.fillRect(x, 0, 1, H); }
   else if (l.pal === 'stucco' || l.pal === 'concrete' || l.kind === 'block') { a.fillStyle = rgb(mulc(l.col, .92)); a.fillRect(0, 0, W, H); for (let i = 0; i < 300; i++) { a.fillStyle = r.c(.5) ? 'rgba(0,0,0,.05)' : 'rgba(255,255,255,.05)'; a.fillRect(r.n() * W, r.n() * H, 2, 2); } }

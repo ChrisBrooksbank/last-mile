@@ -30,7 +30,8 @@ function hash(a, b, c) {
   return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
 }
 const QP = new URLSearchParams(location.search);
-const G = new RNG((Date.now() ^ (Math.random() * 1e9)) >>> 0); // story RNG
+const seed = QP.get('seed');
+const G = new RNG(seed && /^\d+$/.test(seed) ? Number(seed) : Date.now() ^ (Math.random() * 1e9));
 // numeric URL param, falling back to `def` when missing or not a usable number
 const qNum = (k, def, lo, hi) => { const v = parseFloat(QP.get(k)); return isFinite(v) ? clamp(v, lo, hi) : def; };
 const CLOCK = qNum('clock', 6, 0, 3600); // sim seconds per real second

@@ -138,7 +138,7 @@ function drawPhone(dt, mounted) {
   phone.t += dt; phone.g += (phone.gt - phone.g) * (1 - Math.exp(-dt * 5));
   if (phone.tap) phone.tapT += dt;
   const g = phone.g * phone.g * (3 - 2 * phone.g);
-  const Ph = SH * lerp(.31, .62, g), Pw = Ph * .49, cx = lerp(mounted ? SW * .5 : SW * .16, SW * (mounted ? .5 : .3), g);
+  const Ph = lerp(mounted ? Math.min(SH*.31, SW*.41) : SH*.31, SH*.62, g), Pw = Ph * .49, cx = lerp(mounted ? SW * .5 : SW * .16, SW * (mounted ? .5 : .3), g);
   const top = SH - Ph * lerp(.98, 1.0, g) + SH * lerp(.02, .0, g);
   const x = cx - Pw / 2, y = top;
   ctx.save();
@@ -158,51 +158,6 @@ function drawPhone(dt, mounted) {
 }
 
 // ---------- handlebars ----------
-function drawBike(dt) {
-  const w = SW, h = SH, v = R.v, t = world.time;
-  const vib = Math.min(1, v / 8) * (Math.sin(t * 61) * .7 + Math.sin(t * 37) * .5) * h * .0012 + (R.filter ? 0 : 0);
-  ctx.save(); ctx.translate(0, vib);
-  const lightK = clamp(.35 + env.amb * .9, .3, 1);
-  const body = (a, b) => { const g = ctx.createLinearGradient(0, h * .78, 0, h); g.addColorStop(0, `rgb(${a * lightK | 0},${(a + 6) * lightK | 0},${(a + 12) * lightK | 0})`); g.addColorStop(1, `rgb(${b * lightK | 0},${b * lightK | 0},${(b + 4) * lightK | 0})`); return g; };
-  // mirrors & stalks
-  for (const sd of [-1, 1]) {
-    const bx = w * (.5 + sd * .40), by = h * .84;
-    ctx.strokeStyle = `rgb(${18 * lightK},${20 * lightK},${24 * lightK})`; ctx.lineWidth = h * .012; ctx.lineCap = 'round';
-    ctx.beginPath(); ctx.moveTo(bx, by); ctx.lineTo(bx + sd * w * .012, h * .63); ctx.stroke();
-    const mx = bx + sd * w * .022, my = h * .585;
-    ctx.fillStyle = `rgb(${24 * lightK},${26 * lightK},${30 * lightK})`; ctx.beginPath(); ctx.ellipse(mx, my, h * .07, h * .052, sd * .25, 0, TAU); ctx.fill();
-    const mg = ctx.createLinearGradient(mx - h * .06, my - h * .04, mx + h * .06, my + h * .04);
-    mg.addColorStop(0, shade(env.skyBot, 0, .9)); mg.addColorStop(1, shade([80, 84, 90], 0, .8));
-    ctx.fillStyle = mg; ctx.beginPath(); ctx.ellipse(mx, my, h * .058, h * .042, sd * .25, 0, TAU); ctx.fill();
-  }
-  // fairing / dash body
-  ctx.fillStyle = body(38, 14);
-  ctx.beginPath(); ctx.moveTo(0, h); ctx.lineTo(0, h * .92); ctx.bezierCurveTo(w * .2, h * .88, w * .3, h * .83, w * .5, h * .815); ctx.bezierCurveTo(w * .7, h * .83, w * .8, h * .88, w, h * .92); ctx.lineTo(w, h); ctx.closePath(); ctx.fill();
-  ctx.strokeStyle = 'rgba(255,255,255,.10)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(0, h * .92); ctx.bezierCurveTo(w * .2, h * .88, w * .3, h * .83, w * .5, h * .815); ctx.bezierCurveTo(w * .7, h * .83, w * .8, h * .88, w, h * .92); ctx.stroke();
-  // handlebar tubes
-  for (const sd of [-1, 1]) {
-    const gx = w * (.5 + sd * .36), gy = h * .875;
-    ctx.strokeStyle = `rgb(${26 * lightK},${28 * lightK},${32 * lightK})`; ctx.lineWidth = h * .028; ctx.lineCap = 'round';
-    ctx.beginPath(); ctx.moveTo(w * (.5 + sd * .14), h * .9); ctx.lineTo(gx - sd * w * .04, gy); ctx.stroke();
-    // glove
-    const gg = ctx.createLinearGradient(0, gy - h * .06, 0, gy + h * .08); gg.addColorStop(0, `rgb(${58 * lightK | 0},${52 * lightK | 0},${48 * lightK | 0})`); gg.addColorStop(1, `rgb(${22 * lightK | 0},${20 * lightK | 0},${20 * lightK | 0})`);
-    ctx.fillStyle = gg; ctx.beginPath(); ctx.ellipse(gx, gy, w * .05, h * .062, sd * -.18, 0, TAU); ctx.fill();
-    ctx.strokeStyle = 'rgba(0,0,0,.45)'; ctx.lineWidth = 1.5;
-    for (let k = 0; k < 4; k++) { ctx.beginPath(); ctx.moveTo(gx - sd * w * .052 + sd * k * w * .001, gy - h * .04 + k * h * .022); ctx.lineTo(gx - sd * w * .012, gy - h * .045 + k * h * .022); ctx.stroke(); }
-    ctx.fillStyle = `rgb(${30 * lightK | 0},${34 * lightK | 0},${38 * lightK | 0})`; ctx.beginPath(); ctx.ellipse(gx + sd * w * .055, gy + h * .01, w * .014, h * .038, 0, 0, TAU); ctx.fill();
-  }
-  // dash cluster (left of phone)
-  { const cx = w * .5 - Math.min(w * .17, h * .32), cy = h * .915, r = h * .05;
-    ctx.fillStyle = '#05080a'; ctx.beginPath(); ctx.ellipse(cx, cy, r * 1.5, r * 1.02, 0, 0, TAU); ctx.fill();
-    ctx.fillStyle = '#7ce9ff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = '700 ' + (r * 1.05 | 0) + 'px system-ui,sans-serif';
-    ctx.fillText(Math.round(v * 2.237), cx, cy - r * .12); ctx.font = '600 ' + (r * .32 | 0) + 'px system-ui,sans-serif'; ctx.fillStyle = '#4fa8b8'; ctx.fillText('mph', cx, cy + r * .5);
-    ctx.fillStyle = '#4ade80'; ctx.fillRect(cx - r * 1.2, cy - r * .85, r * 2.4 * (0.78 - (phone.trips * .012)), r * .12);
-    if ((scene.headlight || 0) > .5) { ctx.strokeStyle = '#4da3ff'; ctx.lineWidth = 2; ctx.lineCap = 'round'; const ix = cx + r * 1.35, iy = cy + r * .55; ctx.beginPath(); ctx.arc(ix, iy, r * .17, -Math.PI / 2, Math.PI / 2); ctx.stroke(); for (let k = -1; k <= 1; k++) { ctx.beginPath(); ctx.moveTo(ix - r * .06, iy + k * r * .12); ctx.lineTo(ix - r * .3, iy + k * r * .12); ctx.stroke(); } }
-    if (R.ind && Math.floor(t * 2.6) % 2 === 0) { ctx.fillStyle = '#5cff8a'; ctx.beginPath(); const ax = cx + R.ind * r * 1.25, ay = cy - r * .5; ctx.moveTo(ax + R.ind * r * .3, ay); ctx.lineTo(ax - R.ind * r * .1, ay - r * .22); ctx.lineTo(ax - R.ind * r * .1, ay + r * .22); ctx.fill(); }
-  }
-  ctx.restore();
-}
-
 // ---------- weather on the lens ----------
 const drops = []; const rain = []; for (let i = 0; i < 200; i++) rain.push({ x: Math.random(), y: Math.random(), s: .6 + Math.random() * .8 });
 function drawWeatherFx(dt, lens) {

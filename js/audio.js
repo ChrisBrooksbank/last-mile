@@ -1,5 +1,5 @@
 'use strict';
-// Fully synthesised soundscape (WebAudio). Nothing to download.
+// Web Audio ambience and locally rendered British English dialogue.
 const Snd = (() => {
   let ctx = null, master, nbuf, started = false, muted = false;
   const B = {}; // continuous beds
@@ -29,6 +29,7 @@ const Snd = (() => {
     if (started) { if (ctx.state === 'suspended') ctx.resume(); return; }
     ctx = new (window.AudioContext || window.webkitAudioContext)();
     started = true;
+    loadBank('rider');
     const comp = ctx.createDynamicsCompressor();
     master = ctx.createGain(); master.gain.value = muted ? 0 : .9;
     master.connect(comp); comp.connect(ctx.destination);
@@ -58,6 +59,59 @@ const Snd = (() => {
   const T = (p, v, tc) => p.setTargetAtTime(v, ctx.currentTime, tc || .25);
 
   // ---- spoken dialogue through the browser's speech synthesis (British voices when available)
+  const banks = new Map();
+  let currentLine;
+  function loadBank(role) {
+    if (!banks.has(role)) {
+      const audio = fetch('audio/' + role + '.mp3').then(r => {
+        if (!r.ok) throw new Error(r.statusText);
+        return r.arrayBuffer();
+      }).then(bytes => ctx.decodeAudioData(bytes)).catch(() => null);
+      banks.set(role, audio);
+    }
+    return banks.get(role);
+  }
+  function stopLine() {
+    if (currentLine) {
+      currentLine.done = true;
+      currentLine.source?.stop();
+      currentLine = null;
+    }
+    window.speechSynthesis?.cancel();
+  }
+  function browserSpeech(h, text, key, female, options) {
+    if (!window.speechSynthesis || !window.SpeechSynthesisUtterance) { h.done = true; return; }
+    const u = new SpeechSynthesisUtterance(text.replace(/…/g, '...').replace(/\s+/g, ' '));
+    const v = pickVoice(female, key);
+    if (v) u.voice = v;
+    u.lang = v?.lang || 'en-GB';
+    u.pitch = 1;
+    u.rate = options.rate || 1;
+    u.volume = options.vol || .95;
+    u.onend = u.onerror = () => { h.done = true; };
+    try { speechSynthesis.speak(u); } catch { h.done = true; }
+  }
+  function talk(text, who, o = {}) {
+    if (!started || muted) return null;
+    stopLine();
+    const role = who === 'You' ? 'rider' : o.female ? 'female' : 'male';
+    const clip = DIALOGUE[role]?.[text];
+    const h = currentLine = { done: false };
+    const fallback = () => browserSpeech(h, text, who || 'x', !!o.female, o);
+    if (!clip) { fallback(); return h; }
+    loadBank(role).then(buffer => {
+      if (h.done || muted) return;
+      if (!buffer) { fallback(); return; }
+      const source = h.source = ctx.createBufferSource();
+      const gain = ctx.createGain();
+      gain.gain.value = (o.vol || .95) * (role === 'rider' ? .84 : .74);
+      source.buffer = buffer;
+      source.connect(gain).connect(master);
+      source.onended = () => { h.done = true; };
+      source.start(0, clip[0], clip[1] + .07);
+    });
+    return h;
+  }
   let voiceList = [];
   const loadVoices = () => { voiceList = (window.speechSynthesis && speechSynthesis.getVoices()) || []; };
   if (window.speechSynthesis) { loadVoices(); speechSynthesis.onvoiceschanged = loadVoices; }
@@ -67,8 +121,9 @@ const Snd = (() => {
   // rank voices: neural / online / premium ones sound far more human than the basic local ones
   function voiceScore(v, female) {
     let s = 0; const n = v.name || '';
-    if (/en[-_]GB/i.test(v.lang)) s += 100; else if (/en[-_](AU|IE|ZA|NZ)/i.test(v.lang)) s += 50; else if (/^en/i.test(v.lang)) s += 30;
+    if (/en[-_]GB/i.test(v.lang)) s += 200; else if (/en[-_](AU|IE|ZA|NZ)/i.test(v.lang)) s += 50; else if (/^en/i.test(v.lang)) s += 30;
     if (/natural|neural|online|premium|enhanced|wavenet|studio/i.test(n)) s += 90;
+    if (/london/i.test(n)) s += 60;
     if (/google/i.test(n)) s += 35;
     if (!v.localService) s += 25;
     if (/compact|espeak|festival/i.test(n)) s -= 80;
@@ -132,22 +187,8 @@ const Snd = (() => {
   const api = {
     start, update,
     get on() { return started; },
-    toggleMute() { muted = !muted; if (master) T(master.gain, muted ? 0 : .9, .1); if (muted && window.speechSynthesis) speechSynthesis.cancel(); return muted; },
-    talk(text, who, o) {
-      o = o || {};
-      if (!started || muted || !window.speechSynthesis || typeof SpeechSynthesisUtterance === 'undefined') return null;
-      const key = who || 'x', j = (hashKey(key) % 100) / 100, female = !!o.female;
-      const u = new SpeechSynthesisUtterance(text.replace(/…/g, '...').replace(/\s+/g, ' '));
-      const v = pickVoice(female, key); if (v) { u.voice = v; u.lang = v.lang; } else u.lang = 'en-GB';
-      // keep pitch/rate close to the voice's natural values; big shifts are what make speech sound synthetic
-      u.pitch = clamp((o.pitch || (female ? 1.04 + j * .1 : .94 + j * .1)) * (female ? 1 : 1.08), .9, 1.14);
-      u.rate = clamp(o.rate || (.98 + j * .07), .92, 1.06);
-      u.volume = o.vol || .95;
-      const h = { done: false };
-      u.onend = u.onerror = () => { h.done = true; };
-      try { speechSynthesis.cancel(); speechSynthesis.speak(u); } catch (e) { return null; }
-      return h;
-    },
+    toggleMute() { muted = !muted; if (master) T(master.gain, muted ? 0 : .9, .1); if (muted) stopLine(); return muted; },
+    talk,
     ping() { tone(988, 'sine', .35, .09); tone(1318, 'sine', .5, .09, .13); tone(1760, 'sine', .6, .05, .26); },
     buzz() { for (let i = 0; i < 2; i++) tone(84, 'square', .18, .05, i * .26); burst(.4, 'lowpass', 300, 1, .05); },
     tap() { burst(.05, 'bandpass', 2200, 2, .12); tone(1400, 'sine', .05, .04); },

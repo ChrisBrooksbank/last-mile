@@ -10,12 +10,12 @@
 
 [![live demo](https://img.shields.io/badge/live-demo-ff5a5f?style=flat-square)](https://last-mile-london-ride.netlify.app/)
 ![no build](https://img.shields.io/badge/build-none-1fbf8f?style=flat-square)
-![dependencies](https://img.shields.io/badge/dependencies-0-1fbf8f?style=flat-square)
+![Three.js](https://img.shields.io/badge/Three.js-r160-1fbf8f?style=flat-square)
 ![audio](https://img.shields.io/badge/audio-100%25%20synthesised-ff5a5f?style=flat-square)
 ![assets](https://img.shields.io/badge/image%20files%20loaded-0-4b9bff?style=flat-square)
 ![vanilla js](https://img.shields.io/badge/vanilla-JavaScript-f7c948?style=flat-square)
 
-<img src="docs/media/night-ride.gif" alt="Riding down a wet Soho street at night, headlight on, oncoming traffic, the sat-nav glowing on the phone mount" width="720">
+<img src="docs/media/soho-webgl.png" alt="Riding down a wet Soho street at night, headlight on, oncoming traffic, the sat-nav glowing on the phone mount" width="960">
 
 **The rain's coming in sideways off Wardour Street. The phone pings. £4.15 for 1.3 miles.**
 **Go on then.**
@@ -32,7 +32,7 @@
 
 You don't play it. You **watch** it, the way you'd watch rain on a window, a fish tank or a late-night bus. There's nobody to steer. The rider takes offers and turns down bad ones, filters past stationary traffic, waits at red lights, swings round corners, parks up, walks to doors, climbs stairwells that are never the right stairwell, buzzes intercoms nobody answers, reads out four-digit codes, says *"Cheers, have a good one"* and does it all again.
 
-The whole city is generated as the rider goes: streets, shopfronts, buses, people, weather and the time of day. Nothing is downloaded. Every brick, every face, every siren and every *ping* is drawn or synthesised live in your browser.
+The browser generates the streets, shopfronts, traffic, people and weather as the rider moves. Three.js and the voice tracks are served with the app.
 
 > *It's a screensaver with a work ethic.*
 
@@ -104,7 +104,7 @@ Open **http://localhost:8123** and press **Start the shift**. Browsers only allo
 - 🍜 **Restaurants:** fast-food counters, dark ghost kitchens and proper sit-down places, with staff who are ready, nearly ready, *really* not ready, or have already handed your order to someone else.
 - 🚪 **Doorsteps:** garden paths, hedges, front steps, intercoms, lifts, stairwells, corridors of numbered doors, wrong blocks, customers who don't answer, dogs that do.
 - 🌦️ **Weather and time:** a real day/night cycle with sunsets, street lamps flickering on and lit windows, plus clear, cloudy, overcast, drizzle, rain and fog drifting from one to the next. Raindrops bead on the visor and the road turns into a mirror.
-- 🎙️ **Voices:** dialogue is spoken through your browser's speech synthesis, picking British voices where it can, and falls back to a synthesised mumble where it can't.
+- 🎙️ **Voices** use three locally rendered British English voices. Variable dialogue such as delivery codes uses browser speech synthesis.
 - 🔊 **Sound:** motor whine rising with speed, tyre roar, rain, wind, distant city hum, kitchen clatter, doorbells, door creaks, the *ping* of a new order and the *ka-ching* of a finished one. Every sound is generated with the WebAudio API. There are no audio files.
 
 ---
@@ -135,11 +135,13 @@ Last Mile is a love letter to a job that's newer than it looks, and older than i
 
 ## 🛠️ How it's built
 
-**Zero dependencies. Zero build step. Zero image or audio files.** Seventeen plain `<script>` files and a `<canvas>`.
+The 299 pre-rendered dialogue clips in `audio/` were generated locally with [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) using `bm_lewis`, `bm_george` and `bf_emma`. Each MP3 is indexed by start time and duration in `js/voices.js`.
 
-- **Pseudo-3D canvas renderer.** World-space polygons are pushed through a street frame and a *rotating* camera, near-plane clipped (Sutherland–Hodgman) and filled. Corners really swing: both streets exist at once and the camera turns between them along a Bézier.
-- **Procedural facades.** Every building is painted onto an offscreen texture (brick bond, stucco, sash windows, shop fascias, graffiti and lit rooms at night), then drawn as perspective-correct vertical slices with mip levels.
-- **Occlusion.** Anything whose line of sight crosses a building's footprint is drawn just before that building, so cross traffic disappears behind corners properly.
+**No build step.** Open the site through a local web server in a WebGL 2 browser. Three.js r160 is bundled with its MIT licence in `js/vendor/`.
+
+- **Street rendering** combines Three.js geometry, a directional shadow map, wet-road reflections and a rear camera with Canvas artwork. Both streets share a frame while the rider follows a cubic Bézier through each turn.
+- **Procedural facades** use colour and emission maps, projecting signs and architectural trim. Shop windows sample a layered interior behind the glass.
+- **Occlusion** uses a shared depth buffer for the 3D models and distance bands for painted street furniture.
 - **Headlight as a light map.** The beam is rendered as a separate intensity map and multiplied into the frame, so white lines and car paint light up while dark tarmac stays dark.
 - **The story is a coroutine.** The whole shift (`mainStory → waitForOrder → doPickup → doDelivery → postTrip`) is one long JavaScript generator that yields waits and conditions. A second coroutine runs one-off scenes like the spot to camera.
 - **Everything is seeded.** Each street plan carries a seed, so a street is the same street however many times it gets rebuilt.
@@ -148,14 +150,14 @@ Last Mile is a love letter to a job that's newer than it looks, and older than i
 |---|---|
 | `js/core.js` | maths, weather, daylight, fog, districts, cuisines, palettes |
 | `js/world.js` · `js/world2.js` | street generation, traffic sim, rider autopilot, corner swings, pedestrians |
-| `js/render.js` | camera, projection, sky, skyline, ground, facades, street furniture |
-| `js/facade.js` | procedural building textures |
-| `js/vehicles.js` · `js/vehicles2.js` · `js/bus.js` · `js/trees.js` | cars, cabs, vans, double-deckers, the moped, the headlight, lamps, plane trees |
-| `js/people.js` | bodies, faces, hair, clothes and walking cycles |
-| `js/tunnel.js` · `js/scenes.js` · `js/shops.js` | paths, stairwells, corridors, restaurant interiors, phone UI, handlebars |
+| `js/render.js` · `js/city.js` · `js/geometry.js` | projection, street geometry, lighting, reflections and compositing |
+| `js/facade.js` · `js/storefront.js` | procedural building and shop textures |
+| `js/cars.js` · `js/cockpit.js` · `js/vehicles.js` · `js/vehicles2.js` · `js/bus.js` · `js/trees.js` | cars, cabs, vans, double-deckers, the moped, the headlight, lamps, plane trees |
+| `js/people.js` · `js/figures.js` | animated 3D pedestrians and illustrated close-ups |
+| `js/tunnel.js` · `js/scenes.js` · `js/shops.js` · `js/interiors.js` | paths, stairwells, corridors, restaurant interiors and phone UI |
 | `js/selfie.js` | the sponsored spot to camera |
 | `js/story.js` | the shift itself |
-| `js/audio.js` | the entire soundscape, synthesised |
+| `js/audio.js` · `js/voices.js` | Web Audio soundscape and dialogue playback |
 | `js/main.js` | frame loop, camera, HUD, ambient events |
 
 ---
@@ -173,6 +175,7 @@ Bend the shift to your will by adding these to the address:
 | `outcome` | `?outcome=long` | force the pickup outcome: `ready` `short` `long` `gone` `stolen` |
 | `venue` | `?venue=ghost` | restaurant style: `fast` `ghost` `sit` |
 | `speed` | `?speed=8` | run the simulation faster |
+| `seed` | `?seed=440937` | start with a repeatable street layout |
 | `clock` | `?clock=60` | sim seconds per real second for the time of day (default 6) |
 | `dpr` | `?dpr=1` | force the pixel ratio (lower is faster) |
 | `siren` · `merch` | `?siren&merch` | bring the ambulance / spot to camera forward |

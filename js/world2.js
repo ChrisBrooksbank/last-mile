@@ -204,7 +204,11 @@ function pedInTurnPath(T) {
 function updateTurn(dt) {
   const T = world.turn, yieldPed = pedInTurnPath(T), vt = yieldPed ? 0 : T.s ? 5.4 : 7.5;
   R.v = Math.max(0, R.v + clamp(vt - R.v, (yieldPed ? -7 : -4) * dt, 2.5 * dt)); R.braking = yieldPed && R.v > .05;
-  T.u = Math.min(1, T.u + R.v * dt / T.len);
+  // Advance in metres along the cubic. Equal parameter steps lurch near the endpoints.
+  const tangent=bezD(T.P,T.u);
+  const du=R.v*dt/Math.max(.1,Math.hypot(tangent.x,tangent.z));
+  const mid=bezD(T.P,Math.min(1,T.u+du*.5));
+  T.u=Math.min(1,T.u+R.v*dt/Math.max(.1,Math.hypot(mid.x,mid.z)));
   const p = bez(T.P, T.u), d = bezD(T.P, T.u);
   R.x = p.x; R.z = p.z; T.th = Math.atan2(d.x, d.z); R.dist += R.v * dt;
   R.ind = T.u < .85 ? T.s : 0;

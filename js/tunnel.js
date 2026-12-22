@@ -64,7 +64,7 @@ function paintDoorLeaf(g, X, Y, xc, hb, col, o) {
   g.fillStyle = 'rgba(255,240,200,.28)'; g.fillRect(X(xc - .46), Y(hb + .03), X(.92), 2.5);   // light under the door
 }
 function paintTunWall(t, side) {
-  const ppm = 48, L = t.L, top = t.H(L) + t.ch + .2, W = Math.round(L * ppm), Hh = Math.round(top * ppm), r = new RNG(L * 100 + side);
+  const ppm = 132, L = t.L, top = t.H(L) + t.ch + .2, W = Math.round(L * ppm), Hh = Math.round(top * ppm), r = new RNG(L * 100 + side);
   const c = C2(W, Hh), g = c.getContext('2d'), X = m => m * ppm, Y = m => Hh - m * ppm;
   const zAt = px => side < 0 ? px / ppm : L - px / ppm, xz = z => side < 0 ? z : L - z;
   g.fillStyle = rgb(t.wallCol); g.fillRect(0, 0, W, Hh);
@@ -87,7 +87,7 @@ function paintTunWall(t, side) {
   return { A: c, W, top };
 }
 function paintEndWall(t) {
-  const ppm = 48, w = t.hw * 2, H = t.ch + .2, W = Math.round(w * ppm), Hh = Math.round(H * ppm), r = new RNG(t.L * 77);
+  const ppm = 132, w = t.hw * 2, H = t.ch + .2, W = Math.round(w * ppm), Hh = Math.round(H * ppm), r = new RNG(t.L * 77);
   const c = C2(W, Hh), g = c.getContext('2d'), e = C2(W >> 1, Hh >> 1), ge = e.getContext('2d'); ge.scale(.5, .5);
   const X = m => m * ppm, Y = m => Hh - m * ppm, xc = t.hw;
   g.fillStyle = rgb(mulc(t.wallCol, .96)); g.fillRect(0, 0, W, Hh);
@@ -162,7 +162,7 @@ function renderTunnel(dt) {
   cam.yawPx = scene.look * SW * .3;
   HZ = HZ0 - Math.sin(scene.wph) * 2 - (t.pitch || 0) * SH;
   texBudgetReset();
-  if (t.kind === 'garden') renderGarden(t, z); else renderIndoor(t, z);
+  if (t.kind === 'garden') renderGarden(t, z); else interiors.draw(t);
   if (scene.extra) scene.extra(dt, z);
   if (t.out && env.night > .3) { ctx.fillStyle = 'rgba(6,8,20,' + ((env.night - .3) * .3).toFixed(2) + ')'; ctx.fillRect(0, 0, SW, SH); }
   HZ = HZ0; LIGHT = null;
@@ -189,27 +189,4 @@ function renderGarden(t, z) {
     poly(shade([150, 146, 138], Math.max(1, z0 - z), .95), [-hw, h - .17, z0, hw, h - .17, z0, hw, h, z0, -hw, h, z0]);
   }
   const lp = Pw(1.05, t.H(L) + 1.9, L - .05); if (lp && env.lamp > .1) glow(lp[0], lp[1], Math.max(8, F / lp[2] * .9), [255, 226, 170], env.lamp * .8);
-}
-function renderIndoor(t, z) {
-  const L = t.L, hw = t.hw, ch = t.ch, eh = t.H(L);
-  LIGHT = { amb: [t.bright, t.bright * .97, t.bright * .92], fog: r2 => Math.min(.5, 1 - Math.exp(-r2 * .045)), fogC: [22, 19, 17] };
-  if (!t.tex) t.tex = { L: paintTunWall(t, -1), R: paintTunWall(t, 1), E: paintEndWall(t) };
-  ctx.fillStyle = '#161412'; ctx.fillRect(0, 0, SW, SH);
-  const T = t.tex;
-  drawSlicedQuad(T.E.A, -hw, L, hw, L, eh, eh + ch + .2, .95, T.E.E, 1);
-  drawSlicedQuad(T.L.A, -hw, 0, -hw, L, 0, T.L.top, .9);
-  drawSlicedQuad(T.R.A, hw, L, hw, 0, 0, T.R.top, 1);
-  const segs = t.segs.slice().sort((a, b) => b.z0 - a.z0);
-  for (const s of segs) {
-    if (s.z1 < z - .3) continue;
-    texGround([-hw, s.h, s.z0, hw, s.h, s.z0, hw, s.h, s.z1, -hw, s.h, s.z1], t.floorKind === 'tiles' && s.riser ? 'wood' : t.floorKind, 30);
-    if (s.riser) poly(tshade([170, 140, 108], Math.max(1, s.z0 - z), .9), [-hw, s.hp, s.z0, hw, s.hp, s.z0, hw, s.h, s.z0, -hw, s.h, s.z0]);
-    const cy = s.h + ch, rz = Math.max(1, (s.z0 + s.z1) / 2 - z);
-    poly(tshade([236, 234, 228], rz, 1.05), [-hw, cy, s.z0, hw, cy, s.z0, hw, cy, s.z1, -hw, cy, s.z1]);
-  }
-  for (let zz = 1.2; zz < L; zz += 3.1) {                                                  // ceiling lights
-    const h = t.H(zz) + ch - .015, rz = Math.max(1, zz - z);
-    poly(emit([255, 250, 230], rz, .95), [-.32, h, zz, .32, h, zz, .32, h, zz + .7, -.32, h, zz + .7]);
-    const p = Pw(0, h, zz + .35); if (p) glow(p[0], p[1], Math.max(8, F / p[2] * 1.4), [255, 240, 200], .55);
-  }
 }

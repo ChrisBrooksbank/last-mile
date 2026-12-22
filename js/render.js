@@ -1,6 +1,6 @@
 'use strict';
-// Pseudo-3D canvas renderer. World-space polygons are transformed through a street frame and a rotating
-// camera (so turns really swing), clipped to the near plane and filled; facades are drawn as textured slices.
+// Canvas layers shared with the WebGL street renderer. World-space polygons are transformed through a street frame and a rotating
+// camera, then clipped to the near plane before painting.
 const cv = document.getElementById('c'), ctx = cv.getContext('2d');
 let SW = 1, SH = 1, F = 1, HZ = 1, HZ0 = 1, CXs = 1, DPR = 1;
 const NEAR = 0.6, FARZ = 150;
@@ -12,7 +12,7 @@ const scene = {
 function setHeading(th) { cam.th = th; cam.cs = Math.cos(th); cam.sn = Math.sin(th); if (Math.abs(cam.sn) < 1e-9) cam.sn = 0; if (Math.abs(cam.cs) < 1e-9) cam.cs = 0; }
 
 function resize() {
-  DPR = qNum('dpr', Math.min(window.devicePixelRatio || 1, 1.5), .25, 4);
+  DPR = qNum('dpr', Math.min(window.devicePixelRatio || 1, 1.5, Math.sqrt(2400000 / Math.max(1, innerWidth*innerHeight))), .25, 4);
   SW = window.innerWidth; SH = window.innerHeight;
   cv.width = Math.round(SW * DPR); cv.height = Math.round(SH * DPR);
   F = Math.max(SW * 0.68, SH * 0.95); HZ0 = HZ = SH * 0.44; CXs = SW / 2;
@@ -121,18 +121,6 @@ function fr(axis, plane, h0, h1, y0, y1, fill) {
 
 // ---------- people ----------
 // person() lives in people.js
-function drawPed(p) {
-  const q = Pw(p.x, 0, p.z); if (!q || q[0] < -60 || q[0] > SW + 60) return;
-  const dm = q[2], h = p.h * F / dm; if (h < 4) return;
-  const st = p.state || 'walk', dirn = st === 'cross' ? p.cdir : (Math.sign(p.dz) || 1);
-  let view, face = 1;
-  if (st === 'cross') { view = 'side'; face = Math.sign(dirn * (FR.a * cam.cs - FR.c * cam.sn)) || 1; }
-  else view = (FR.b * dirn * cam.sn + FR.d * dirn * cam.cs) > 0 ? 'back' : 'front';
-  const moving = st === 'walk' || st === 'cross';
-  person(Object.assign({}, p, { x: q[0], y: q[1], h, dm, view, face, walk: moving, umb: env.rain > .2 ? p.umb : null, hood: env.rain > .2 && !p.umb && (p.outfit === 'hoodie' || p.outfit === 'coat' || p.outfit === 'puffer' || p.outfit === 'jacket'), noShadow: h < 9, mood: st === 'chat' ? 'happy' : 'ok', act: st === 'chat' ? (p.t < 1.8 ? 'wave' : 'talk') : null, actT: p.t, phone: view !== 'back' && (st === 'stand' || (moving && p.basePhone)) }));
-  if (env.lamp > .3 && h > 8) glow(q[0], q[1] - h * .5, h * .5, [255, 200, 140], .05 * env.lamp);
-}
-
 // ---------- sky ----------
 let clouds = null, skyDist = null, skyDistId = '';
 function angNorm(a) { while (a > Math.PI) a -= TAU; while (a < -Math.PI) a += TAU; return a; }
@@ -186,114 +174,6 @@ function drawSkyline(S) {
 
 // ---------- textured facade walls ----------
 const DOORS = [[30, 50, 90], [120, 30, 30], [30, 30, 34], [40, 90, 60], [220, 220, 216], [130, 96, 50]];
-function drawTexWall(S, l, tex, dmin) {
-  const x = l.x; toCam(x, l.z0); const ax = _rx, az = _rz; toCam(x, l.z1); const bx = _rx, bz = _rz;
-  const dz = bz - az, dx = bx - ax;
-  if (az < NEAR && bz < NEAR) return;
-  let tlo = 0, thi = 1;
-  if (az < NEAR) tlo = (NEAR - az) / dz; else if (bz < NEAR) thi = (NEAR - az) / dz;
-  const sxOf = t => CXs + cam.yawPx + F * (ax + t * dx) / (az + t * dz);
-  const xl = sxOf(tlo), xh = sxOf(thi), xmin = Math.min(xl, xh), xmax = Math.max(xl, xh);
-  if (xmax < 0 || xmin > SW || xmax - xmin < .5) return;
-  const x0 = Math.max(0, Math.floor(xmin)), x1 = Math.min(SW, Math.ceil(xmax));
-  const h = l.h, wpx = xmax - xmin, dens = tex.len * tex.ppm / wpx;
-  const lv = dens > 5 ? 2 : dens > 2.4 ? 1 : 0, mip = lv ? (tex.mips[lv] || makeMip(tex, lv)) : null;
-  const img = mip ? mip.A : tex.A, emi = mip ? mip.E : tex.E, iw = img.width, ih = img.height, ew = emi.width, eh = emi.height;
-  const flip = x > 0, step = wpx > 400 ? 3 : 2;
-  const tOf = sx => { const s = (sx - CXs - cam.yawPx) / F; let d = s * dz - dx; if (Math.abs(d) < 1e-9) d = 1e-9; const t = (ax - s * az) / d; return t < tlo ? tlo : t > thi ? thi : t; };
-  ctx.imageSmoothingEnabled = true;
-  const cols = [];
-  for (let sx = x0; sx < x1; sx += step) {
-    const t0 = tOf(sx), t1 = tOf(sx + step), tm = (t0 + t1) / 2, rz = az + tm * dz; if (rz < NEAR) continue;
-    const yT = HZ + (cam.h - h) * F / rz, yB = HZ + cam.h * F / rz;
-    let u0 = flip ? 1 - t0 : t0, u1 = flip ? 1 - t1 : t1; if (u0 > u1) { const q = u0; u0 = u1; u1 = q; }
-    const sw = Math.max(1, (u1 - u0) * iw);
-    ctx.drawImage(img, Math.min(u0 * iw, iw - sw), 0, sw, ih, sx, yT, step + .6, yB - yT);
-    cols.push(sx, yT, yB, u0, u1);
-  }
-  if (!cols.length) return;
-  const nx = l.x < 0 ? 1 : -1, wall = [l.x, 0, l.z0, l.x, 0, l.z1, l.x, h, l.z1, l.x, h, l.z0];
-  const k = sunK(nx, 0), ac = [clamp(env.amb * env.tint[0] * k, 0, 1), clamp(env.amb * env.tint[1] * k, 0, 1), clamp(env.amb * env.tint[2] * k, 0, 1)];
-  const lb = env.lamp * .24 * Math.max(0, 1 - dmin / 75); ac[0] = Math.min(1, ac[0] + lb); ac[1] = Math.min(1, ac[1] + lb * .78); ac[2] = Math.min(1, ac[2] + lb * .5);
-  if (ac[0] < .985 || ac[1] < .985 || ac[2] < .985) { ctx.globalCompositeOperation = 'multiply'; poly('rgb(' + (ac[0] * 255 | 0) + ',' + (ac[1] * 255 | 0) + ',' + (ac[2] * 255 | 0) + ')', wall); ctx.globalCompositeOperation = 'source-over'; }
-  if (env.winLit > .04 && dmin < 145) {
-    ctx.globalAlpha = Math.min(1, env.winLit * 1.05);
-    for (let i = 0; i < cols.length; i += 5) {
-      const sw = Math.max(1, (cols[i + 4] - cols[i + 3]) * ew);
-      ctx.drawImage(emi, Math.min(cols[i + 3] * ew, ew - sw), 0, sw, eh, cols[i], cols[i + 1], step + .6, cols[i + 2] - cols[i + 1]);
-    }
-    ctx.globalAlpha = 1;
-  }
-  if (Math.abs(xh - xl) > 1) {
-    const g = ctx.createLinearGradient(xl, 0, xh, 0);
-    for (let i = 0; i <= 3; i++) { const t = tlo + (thi - tlo) * i / 3, rz = az + t * dz; g.addColorStop(i / 3, rgba(env.fogC, fogAmt(Math.max(rz, 1)))); }
-    poly(g, wall);
-  }
-}
-
-// Direct sun on a wall whose street-local outward normal is (nx, nz): ~0.82 in shade, up to ~1.25 face-on in clear sun.
-// The sun sits 0.55 rad right of world +z (as drawn in the sky), low and warm in the evening.
-function sunK(nx, nz) {
-  const wx = FR.a * nx + FR.b * nz, wz = FR.c * nx + FR.d * nz, lam = Math.max(0, wx * Math.sin(.55) + wz * Math.cos(.55));
-  const sun = env.day * (1 - env.cloud * .85) * (1 - env.rain * .6);
-  return .86 - .08 * sun + lam * sun * .42;
-}
-function drawRoof(l, sg, h, d, pitched) {
-  const z0 = l.z0 + .02, z1 = l.z1 - .02, back = l.x + sg * 8.6;
-  if (pitched) {
-    const rx = l.x + sg * .35, rh = h + 2.4, ridge = l.x + sg * 3.4, mans = l.floors >= 4;
-    const slate = mans ? [62, 66, 76] : [84, 80, 84];
-    poly(shade(slate, d, .95 * sunK(-sg, 0) + .1), [rx, h - .05, z0, rx, h - .05, z1, ridge, rh, z1, ridge, rh, z0]);
-    poly(shade(slate, d, 1.15), [ridge, rh, z0, ridge, rh, z1, back, rh, z1, back, rh, z0]);
-    if (camL.z < z0 || camL.z > z1) { const ez = camL.z < z0 ? z0 : z1; poly(shade(l.col, d, .62), [rx, h - .05, ez, ridge, rh, ez, back, rh, ez, back, h - .05, ez]); }
-    if (d < 60) { // dormers, one over each bay
-      const n = Math.max(1, Math.floor((z1 - z0) / (l.wp || 3))), pitch = (z1 - z0) / n;
-      for (let i = 0; i < n; i++) {
-        const zc = z0 + (i + .5) * pitch, dx0 = l.x + sg * 1.0, dx1 = l.x + sg * 2.4, dw = Math.min(.55, pitch * .28);
-        box(Math.min(dx0, dx1), Math.max(dx0, dx1), h + .5, h + 1.75, zc - dw, zc + dw, mans ? [60, 64, 72] : [210, 206, 198]);
-        box(Math.min(dx0, dx1) - .05, Math.max(dx0, dx1) + .05, h + 1.75, h + 1.85, zc - dw - .08, zc + dw + .08, [56, 58, 64]);
-        if ((camL.x - dx0) * -sg > 0) fr('x', dx0 - sg * .005, zc - dw + .1, zc + dw - .1, h + .65, h + 1.6, env.winLit > .3 && hash(l.seed, i) < l.lit ? emit([255, 214, 150], d, .9) : shade([60, 76, 92], d, 1));
-      }
-    }
-  } else if (l.kind !== 'house' && d < 120 && hash(l.seed, 3) < .6) { // flat roof: lift housing / plant / water tank set back behind the parapet
-    const zc = z0 + (z1 - z0) * (.3 + hash(l.seed, 4) * .4), bx0 = l.x + sg * 2.5, bx1 = l.x + sg * 5;
-    box(Math.min(bx0, bx1), Math.max(bx0, bx1), h - .1, h + 1.6 + hash(l.seed, 5), zc - 1.2, zc + 1.2, mixc(l.col, [150, 150, 150], .5));
-    if (hash(l.seed, 6) < .5) { const ax0 = l.x + sg * 1.2, ax1 = l.x + sg * 2.2; box(Math.min(ax0, ax1), Math.max(ax0, ax1), h - .1, h + .9, zc + 1.6, zc + 2.6, [170, 172, 176]); }
-  }
-}
-function drawLot(S, l, dmin) {
-  const d = l.depth, sg = l.x < 0 ? -1 : 1, h = l.h;
-  const px = l.side * (S.halfW + S.pav), doorC = l.z0 + l.doorU * (l.z1 - l.z0);
-  if (l.setback > .05) poly(shade(l.gcol, d), [px, .01, l.z0, l.x, .01, l.z0, l.x, .01, l.z1, px, .01, l.z1]);
-  const endZ = camL.z < l.z0 ? l.z0 : camL.z > l.z1 ? l.z1 : null;
-  const pitched = l.roof === 1 && l.kind !== 'glass' && l.kind !== 'block' && l.pal !== 'modern';
-  // roof behind the parapet: slate mansard / pitched slope with dormers, or a flat roof with plant on it
-  if (d < 170 && l.kind !== 'glass') drawRoof(l, sg, h, d, pitched);
-  if (endZ !== null) { // flank wall: textured brick / render with a chimney breast, weathering, the odd window
-    toCam(l.x, endZ); const fa = _rx / Math.max(_rz, NEAR); toCam(l.x + sg * 9, endZ); const fwid = Math.abs(_rx / Math.max(_rz, NEAR) - fa) * F;
-    if (d < 70 && fwid > 14) drawSlicedQuad(flankTex(l), l.x + sg * 9, endZ, l.x, endZ, 0, h, .72 * sunK(0, endZ === l.z0 ? -1 : 1));
-    else poly(shade(l.col, d, .66), [l.x, 0, endZ, l.x + sg * 9, 0, endZ, l.x + sg * 9, h, endZ, l.x, h, endZ]);
-  }
-  if ((camL.x - l.x) * (l.x < 0 ? 1 : -1) > 0) {
-    drawTexWall(S, l, getLotTex(S, l) || genericLotTex(l), dmin);
-    // contact shadow where the wall meets the pavement
-    if (d < 60) { const px2 = l.x - sg * .7; poly('rgba(0,0,0,' + (.16 * env.amb + .04).toFixed(3) + ')', [l.x, .125, l.z0, px2, .125, l.z0, px2, .125, l.z1, l.x, .125, l.z1]); }
-  }
-  if (l.kind !== 'glass' && l.kind !== 'block' && d < 140 && (l.chim || pitched)) { // chimney stack on the party wall, with pots
-    const cz = l.z0 + .05, cx = l.x + sg * (pitched ? 2.6 : 2.2), top = h + (pitched ? 2.9 : 1.6), stk = mulc(l.col, .85);
-    box(cx - .35, cx + .35, h - .2, top, cz - .6, cz + .6, stk);
-    box(cx - .42, cx + .42, top, top + .12, cz - .67, cz + .67, mixc(stk, [210, 205, 195], .4));
-    for (let k = 0; k < 3; k++) { const pz = cz - .4 + k * .4; box(cx - .1, cx + .1, top + .12, top + .5 + (k % 2) * .08, pz - .1, pz + .1, [170, 96, 64]); }
-  }
-  if (l.front && l.setback > 1) {
-    const gh = l.front === 'hedge' ? 1.15 : l.front === 'brick' ? .85 : .95, fc = l.front === 'hedge' ? [46, 88, 42] : l.front === 'brick' ? [130, 80, 66] : [24, 24, 28];
-    const g0 = doorC - .55, g1 = doorC + .55, fill = shade(fc, d, l.front === 'rail' ? 1 : .95);
-    poly(fill, [px, 0, l.z0, px, 0, g0, px, gh, g0, px, gh, l.z0]); poly(fill, [px, 0, g1, px, 0, l.z1, px, gh, l.z1, px, gh, g1]);
-    if (l.front !== 'rail') { poly(shade(fc, d, 1.2), [px, gh, l.z0, px + sg * .5, gh, l.z0, px + sg * .5, gh, g0, px, gh, g0]); poly(shade(fc, d, 1.2), [px, gh, g1, px + sg * .5, gh, g1, px + sg * .5, gh, l.z1, px, gh, l.z1]); }
-    poly(shade([150, 145, 138], d), [px, .02, doorC - .5, l.x, .02, doorC - .5, l.x, .02, doorC + .5, px, .02, doorC + .5]);
-  }
-}
-
 // ---------- vehicles (see vehicles.js) ----------
 // cyclists live in vehicles2.js
 function drawFurn(S, f) {
@@ -406,7 +286,7 @@ function texGround(a, kind, maxRz) {
 function drawGround(S, cull) {
   const hw = S.halfW, pav = S.pav, zc = camL.z, zlo = Math.max(-14, zc - 60), zhi = Math.min(cull, zc + FARZ + 20);
   const pc = groundGrad([148, 146, 140]), rc = groundGrad([62, 63, 68]), kc = groundGrad([180, 178, 172]);
-  const zp0 = Math.max(10, zlo);
+  const zp0 = Math.max(4, zlo);
   for (const sd of [-1, 1]) { strip(sd * hw, sd * (hw + pav), .12, pc, zp0, zhi); strip(sd < 0 ? -hw - .18 : hw, sd < 0 ? -hw : hw + .18, .125, kc, zp0, zhi); }
   strip(-hw, hw, 0, rc, zlo, zhi);
   texGround([-hw, 0, zlo, hw, 0, zlo, hw, 0, zhi, -hw, 0, zhi], 'asphalt', 58);
@@ -456,8 +336,15 @@ function drawGround(S, cull) {
     if (env.rain > .2) { const rp = ((world.time * .8 + pd.x * 3) % 1); const pp = []; for (let k = 0; k < 12; k++) { const an = k / 12 * TAU; pp.push(pd.x + Math.cos(an) * pd.rx * rp, pd.y + .004, pd.z + Math.sin(an) * pd.rz * rp); } poly('rgba(255,255,255,' + (0.10 * (1 - rp)).toFixed(3) + ')', pp); }
   }
   for (const sd of [-1, 1]) for (const g of S.gaps[sd < 0 ? 'L' : 'R']) {
-    if (g.z1 < zlo || g.z0 > zhi) continue;
-    if (g === S.jg && S.turnSide === sd) continue;
+    if (g.z1 < zlo || g.z0 > zhi || g.z0<0) continue;
+    if (g === S.jg && S.turnSide === sd) {
+      // Fill the corner between the two kerb returns.
+      for(const edge of [g.z0,g.z1]){
+        const end=edge===g.z0?edge+5:edge-5;
+        poly(pc,[sd*hw,.12,edge,sd*10,.12,edge,sd*10,.12,end,sd*hw,.12,end]);
+      }
+      continue;
+    }
     poly(rc, [sd * hw, .13, g.z0, sd * (hw + pav + 14), .13, g.z0, sd * (hw + pav + 14), .13, g.z1, sd * hw, .13, g.z1]);
     toCam(sd * (hw + pav + 15), (g.z0 + g.z1) / 2);
     poly(shade(PAL.brick[1], Math.max(_rz, 8), .85), [sd * (hw + pav + 15), 0, g.z0, sd * (hw + pav + 15), 0, g.z1, sd * (hw + pav + 15), 9, g.z1, sd * (hw + pav + 15), 9, g.z0]);
@@ -513,13 +400,34 @@ function renderStreet(dt) {
   const list = streetList();
   texWarm(world.next ? list.concat([{ S: world.next.S1, fr: world.next.fr }]) : list);
   for (const it of list) { setFrame(it.fr); drawGround(it.S, it.cull); }
+  for(const {S,fr,cull} of list){
+    setFrame(fr);
+    for(const row of [S.parked,S.veh,S.cross])for(const v of row){
+      if(v.z>cull || v.type!=='car'&&v.type!=='cab')continue;
+      const x=(v.axis==='x'?v.len:v.w)*.5,z=(v.axis==='x'?v.w:v.len)*.5;
+      for(let j=0;j<4;j++){
+        const dx=x+.075*j,dz=z+.058*j;
+        poly('rgba(4,6,10,.22)',[v.x-dx,.01,v.z-dz,v.x+dx,.01,v.z-dz,v.x+dx,.01,v.z+dz,v.x-dx,.01,v.z+dz]);
+      }
+    }
+    for(const p of S.peds){
+      if(p.z>cull)continue;
+      const q=Pw(p.x,Math.abs(p.x)>S.halfW?.126:.01,p.z);
+      if(!q || q[2]>50)continue;
+      const scale=F/q[2];
+      ctx.save();ctx.translate(q[0],q[1]);ctx.scale(scale*.38,scale*.095);
+      const shadow=ctx.createRadialGradient(0,0,0,0,0,1);
+      shadow.addColorStop(0,'rgba(4,6,10,.65)');shadow.addColorStop(1,'rgba(4,6,10,0)');
+      ctx.fillStyle=shadow;ctx.fillRect(-1,-1,2,2);ctx.restore();
+    }
+  }
   const lots = [];
   for (const it of list) {
     setFrame(it.fr);
     for (const arr of [it.S.L, it.S.Rt]) for (const l of arr) {
       if (l.z0 > it.cull) continue;
       toCam(l.x, (l.z0 + l.z1) / 2); const half = (l.z1 - l.z0) / 2 + 2;
-      if (_rz + half < NEAR || _rz - half > FARZ + 20) continue;
+      if (Math.abs(_rx)>Math.abs(_rz)*1.48+half+12 || _rz + half < -40 || _rz - half > FARZ + 20) continue;
       l.depth = Math.max(_rz, 1); lots.push({ d: _rz, S: it.S, fr: it.fr, l });
     }
   }
@@ -545,30 +453,40 @@ function renderStreet(dt) {
   for (const it of list) {
     const S = it.S;
     for (const f of S.furn) if (f.z < it.cull) add(it, f.x, f.z, () => drawFurn(S, f), 2);
-    for (const c of S.parked) if (c.z < it.cull) add(it, c.x, c.z, () => drawVeh({ axis: 'z', x: c.x, z: c.z, len: c.len, w: c.w, h: c.h, type: c.type, col: c.col, dir: c.side < 0 ? 1 : -1, brake: false }), 6, [c.x, c.z - c.len / 2, c.x, c.z + c.len / 2]);
+    for (const c of S.parked) if (c.z < it.cull) add(it, c.x, c.z, () => drawVeh({ parked:true, axis: 'z', x: c.x, z: c.z, len: c.len, w: c.w, h: c.h, type: c.type, col: c.col, dir: c.side < 0 ? 1 : -1, brake: false }), 6, [c.x, c.z - c.len / 2, c.x, c.z + c.len / 2]);
     for (const v of S.veh) if (v.z < it.cull) add(it, v.x, v.z, () => drawVeh(v), 6, vpts(v));
     for (const v of S.cross) add(it, v.x, v.z, () => drawVeh(v), 6, vpts(v));
-    for (const p of S.peds) if (p.z < it.cull) add(it, p.x, p.z, () => drawPed(p), 1);
+
     if (S.signal) add(it, -S.halfW, S.stopZ + .5, () => drawSignal(S), 3);
   }
-  if (!scene.rideActive && !world.turn) add(list[0], R.x, R.z, () => drawScooter(R.x, R.z), 3);
+
   items.sort((p, q) => q.d - p.d);
-  // Anything whose line of sight crosses a block's footprint is painted just before the farthest such block,
-  // so the building covers it (cross traffic at junctions, the other street during a corner swing).
+  // Cull painted objects behind buildings, including cross traffic on the adjoining street.
   const late = [];
   for (const it of items) {
     let hit = -1;
     for (let i = 0; i < lots.length && hit < 0; i++) {
-      const o = lots[i]; if (o.near >= it.d) continue;
+      const o = lots[i]; if (o.d < -12 || o.near >= it.d) continue;
       for (let k = 0; k < it.w.length; k += 2) if (segHitsQuad(cam.x, cam.z, it.w[k], it.w[k + 1], o.q)) { hit = i; break; }
     }
-    if (hit < 0) late.push(it); else (lots[hit].bucket || (lots[hit].bucket = [])).push(it);
+    if (hit < 0) late.push(it);
   }
-  for (const o of lots) {
-    if (o.bucket) for (const it of o.bucket) { setFrame(it.fr); it.f(); }
-    setFrame(o.fr); drawLot(o.S, o.l, Math.max(o.d - (o.l.z1 - o.l.z0) / 2, 1));
+  const view=city.draw(list,lots);
+  ctx.translate(SW/2,SH/2);
+  ctx.rotate(cam.roll || 0);
+  const zoom=Math.max(1.04,Math.cos(cam.roll)+Math.abs(Math.sin(cam.roll))*Math.max(SW/SH,SH/SW)+.005);
+  ctx.scale(zoom,zoom);
+  ctx.translate(-SW/2,-SH/2);
+  ctx.drawImage(view,0,0,SW,SH);
+  let cursor=0, far=Infinity;
+  for(const near of [32,13,5,-Infinity]){
+    city.actors(far,near);
+    while(cursor<late.length && late[cursor].d>near){
+      const it=late[cursor++];
+      setFrame(it.fr);it.f();
+    }
+    far=near;
   }
-  for (const it of late) { setFrame(it.fr); it.f(); }
   setFrame(IDENT);
   if (env.night > .45) { ctx.fillStyle = 'rgba(6,8,20,' + ((env.night - .45) * .3).toFixed(2) + ')'; ctx.fillRect(0, 0, SW, SH); }
 }

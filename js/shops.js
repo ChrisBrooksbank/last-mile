@@ -9,7 +9,7 @@ function makeShop(cu, busy) {
   if (['fast', 'ghost', 'sit'].includes(QP.get('venue'))) venue = QP.get('venue');
   const look = () => {
     const l = randomLook(G, 'staff');
-    if (venue === 'fast') { l.outfit = 'tee'; l.top = mixc(cu.col, [255, 255, 255], .05); l.hairStyle = 'cap'; l.cap = cu.col; l.glasses = false; }
+    if (venue === 'fast') { l.outfit = 'tee'; l.sleeve = 'short'; l.top = mixc(cu.col, [255, 255, 255], .05); l.hairStyle = 'cap'; l.cap = cu.col; l.glasses = false; }
     else if (venue === 'ghost') { l.outfit = 'shirt'; l.top = [242, 242, 238]; l.inner = [242, 242, 238]; l.hairStyle = 'cap'; l.cap = [246, 246, 244]; l.bot = [60, 64, 72]; }
     else { l.outfit = 'apron'; l.top = [248, 248, 246]; l.apron = [28, 30, 36]; }
     return l;
@@ -40,7 +40,22 @@ function shopFast(S, t, w, h, cu) {
     ctx.fillStyle = '#fff'; ctx.font = '800 ' + Math.round(bh * .11) + 'px system-ui,sans-serif'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.fillText(['MEALS', 'SIDES', 'DRINKS', 'DESSERTS'][i], bx + bw * .05, by + bh * .085);
     for (let k = 0; k < 6; k++) {
       const tx = bx + bw * (.05 + (k % 3) * .31), ty = by + bh * (.24 + Math.floor(k / 3) * .38), tw = bw * .28, th = bh * .34;
-      ctx.fillStyle = 'rgba(255,255,255,.10)'; ctx.fillRect(tx, ty, tw, th); foodIcon(cu.k, tx + tw / 2, ty + th * .42, Math.min(tw, th) * .9);
+      ctx.fillStyle = 'rgba(255,255,255,.10)'; ctx.fillRect(tx, ty, tw, th); const x=tx+tw/2,y=ty+th*.4,r=Math.min(tw,th)*.27;
+      if(i===0)foodIcon(cu.k,x,y,r*3);
+      else if(i===1){
+        ctx.fillStyle='#ffcd66';
+        for(let j=0;j<7;j++)ctx.fillRect(x-r*.8+j*r*.23,y-r*hash(j,k)-r*.22,r*.16,r*1.2);
+        ctx.fillStyle='#b1392e';ctx.fillRect(x-r*.82,y-r*.07,r*1.64,r);
+      }else if(i===2){
+        ctx.fillStyle=['#c5432f','#e59934','#4e9772'][k%3];ctx.fillRect(x-r*.65,y-r,r*1.3,r*2.1);
+        ctx.fillStyle='#faf6ed';ctx.fillRect(x-r*.72,y-r,r*1.44,r*.19);ctx.fillRect(x-r*.06,y-1.5*r,r*.14,r*.5);
+        ctx.fillRect(x-r*.65,y-r*.16,r*1.3,r*.42);
+      }else{
+        for(let j=0;j<3;j++){
+          ctx.fillStyle=['#ffe8b8','#774832','#ec9296'][j];ctx.beginPath();ctx.arc(x+(j-1)*r*.54,y+(j===1?-.3:.13)*r,r*.61,0,TAU);ctx.fill();
+        }
+        ctx.fillStyle='#e7b280';ctx.fillRect(x-r,y+r*.33,r*2,r*.48);
+      }
       ctx.fillStyle = '#ffe28a'; ctx.font = '700 ' + Math.round(th * .2) + 'px system-ui,sans-serif'; ctx.textAlign = 'center'; ctx.fillText('£' + (3 + ((i * 7 + k * 3) % 8)) + '.' + ['49', '99', '29', '79'][(i + k) % 4], tx + tw / 2, ty + th * .9);
     }
     glow(bx + bw / 2, by + bh / 2, bw * .75, [255, 240, 210], .12);
@@ -131,10 +146,23 @@ function renderShop(dt) {
   const bob = Math.sin(scene.wph * 2) * 2;
   ctx.save(); ctx.translate(0, bob);
   (venue === 'fast' ? shopFast : venue === 'ghost' ? shopGhost : shopSit)(S, t, w, h, cu);
+  interiors.service(S);
   // staff
   for (const p of S.staff) {
     const px = w * p.x + Math.sin(t * p.sp + p.ph) * w * p.amp, py = h * .74 + h * p.hh * .4;
+    const breath=Math.sin(t*2.7+p.ph)*h*.003;
+    ctx.save();
+    ctx.translate(0,breath);
+    ctx.shadowColor='#18120f55';ctx.shadowBlur=h*.022;ctx.shadowOffsetX=h*.012;
+    ctx.beginPath();ctx.ellipse(px,py-h*p.hh*.64,h*p.hh*.1,h*p.hh*.19,0,0,TAU);
+    ctx.fillStyle='#0003';ctx.fill();ctx.shadowBlur=0;ctx.shadowOffsetX=0;
     person(Object.assign({}, p.look, { x: px, y: py + (p.bow || 0), h: h * p.hh, view: 'front', raw: true, noShadow: true, mood: p.mood, reach: p.reach || 0, reachSide: 1 }));
+    ctx.translate(px+h*p.hh*.024,py-h*p.hh*.76);
+    ctx.fillStyle='#111722';ctx.fillRect(-h*.038,0,h*.076,h*.025);
+    ctx.fillStyle='#f4f1e7';ctx.textBaseline='middle';ctx.textAlign='center';
+    ctx.font='bold '+Math.round(h*.013)+'px Arial';
+    ctx.fillText(p.look.female?(p===S.staff[0]?'MAYA':'ZOE'):(p===S.staff[0]?'SAM':'ALEX'),0,h*.014);
+    ctx.restore();
   }
   // counter
   const cy = h * .74;
@@ -159,12 +187,34 @@ function renderShop(dt) {
     ctx.fillStyle = '#f5f2ea'; for (let i = 0; i < 4; i++) ctx.fillRect(w * (.5 + i * .012), cy - h * (.035 + i * .004), w * .03, h * (.035 + i * .004));
     ctx.fillStyle = 'rgba(200,220,230,.7)'; ctx.fillRect(w * .58, cy - h * .06, w * .03, h * .045);
   }
+  // Countertop with a brushed edge and a pool of reflected light below each pendant.
+  const left=venue==='sit'?w*.21:0, width=w-left*2;
+  const apron=grad2(cy,h,'#110c08b0','#0807061a');
+  ctx.fillStyle=apron;ctx.fillRect(left,cy,width,h*.26);
+  if(venue!=='ghost'){
+    ctx.fillStyle='#1e151355';
+    for(let i=0;i<width;i+=h*.024)ctx.fillRect(left+i,cy,h*.004,h*.29);
+  }
+  ctx.fillStyle=grad2(cy-h*.02,cy+h*.07,'#f4eadb','#948878');
+  ctx.fillRect(left,cy-h*.018,width,h*.084);
+  ctx.fillStyle=grad2(cy+h*.066,cy+h*.09,'#fdf7df','#49433f');
+  ctx.fillRect(left,cy+h*.066,width,h*.024);
+  ctx.fillStyle='#281e18a0';ctx.fillRect(left,cy+h*.09,width,h*.016);
+  for(const f of [.15,.85]){
+    ctx.save();ctx.translate(left+width*f,cy+h*.034);ctx.scale(1,.19);
+    glow(0,0,h*.25,[255,219,174],.48);ctx.restore();
+  }
   // the order on the counter
   if (S.bag > 0) {
     const b = S.bag, s = h * .2, bx = w * lerp(.42, .55, S.bagGrab || 0), by = cy - (S.bagGrab || 0) * h * .12 + (1 - Math.min(1, b)) * h * .06;
     ctx.save(); ctx.globalAlpha = Math.min(1, b * 2); ctx.translate(bx, by + s * .4);
-    ctx.fillStyle = 'rgb(214,188,148)'; ctx.fillRect(-s * .3, -s * .8, s * .6, s * .8); ctx.fillStyle = 'rgb(190,162,122)'; ctx.beginPath(); ctx.moveTo(s * .3, -s * .8); ctx.lineTo(s * .36, 0); ctx.lineTo(s * .3, 0); ctx.fill();
+    ctx.fillStyle='rgba(42,27,15,.35)';ctx.beginPath();ctx.ellipse(.04*s,0,s*.43,s*.064,0,0,TAU);ctx.fill();
+    const bagPaper=ctx.createLinearGradient(-s*.3,0,s*.3,0);
+    bagPaper.addColorStop(0,'#ac7849');bagPaper.addColorStop(.09,'#eaca99');bagPaper.addColorStop(.84,'#dfb884');bagPaper.addColorStop(1,'#ac7849');
+    ctx.fillStyle = bagPaper; ctx.fillRect(-s * .3, -s * .8, s * .6, s * .8); ctx.fillStyle = 'rgb(190,162,122)'; ctx.beginPath(); ctx.moveTo(s * .3, -s * .8); ctx.lineTo(s * .36, 0); ctx.lineTo(s * .3, 0); ctx.fill();
     ctx.fillStyle = rgb(cu.col); ctx.fillRect(-s * .3, -s * .5, s * .6, s * .14);
+    ctx.fillStyle='#fff';ctx.font='bold '+Math.round(.085*s)+'px Arial';ctx.textAlign='center';ctx.textBaseline='middle';
+    ctx.fillText('#'+(S.order||216),0,-.426*s);
     // order sticker with a QR-style code
     ctx.fillStyle = '#fff'; ctx.fillRect(-s * .22, -s * .3, s * .3, s * .2); ctx.fillStyle = '#111'; for (let i = 0; i < 6; i++) for (let j = 0; j < 4; j++) if (hash(i, j, 3) < .5) ctx.fillRect(-s * .2 + i * s * .045, -s * .28 + j * s * .045, s * .04, s * .04);
     ctx.strokeStyle = 'rgb(160,130,90)'; ctx.lineWidth = s * .03; ctx.beginPath(); ctx.arc(-s * .12, -s * .82, s * .12, Math.PI, 0); ctx.arc(s * .12, -s * .82, s * .12, Math.PI, 0); ctx.stroke(); ctx.restore();

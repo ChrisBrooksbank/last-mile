@@ -197,6 +197,32 @@ function drawVeh(v) {
   let x0, x1, z0, z1;
   if (v.axis === 'z') { x0 = v.x - v.w / 2; x1 = v.x + v.w / 2; z0 = v.z - v.len / 2; z1 = v.z + v.len / 2; }
   else { x0 = v.x - v.len / 2; x1 = v.x + v.len / 2; z0 = v.z - v.w / 2; z1 = v.z + v.w / 2; }
+  if((v.type==='car'||v.type==='cab')&&!v.livery){
+    if(v.parked)return;
+    const cross=v.axis==='x',view=cross?camL.x-v.x:camL.z-v.z;
+    const front=view*v.dir>0;
+    if(Math.abs(view)<v.len*.5)return;
+    const end=(cross?v.x:v.z)+Math.sign(view)*v.len*.5;
+    for(const s of [-1,1]){
+      const a=(cross?v.z:v.x)+s*v.w*.347;
+      const point=y=>cross?Pw(end,y,a):Pw(a,y,end);
+      const p=point(front?.738:.78);
+      if(!p)continue;
+      const radius=Math.min(100,F/p[2]*.52);
+      const color=front?[255,238,199]:[255,29,16];
+      const power=front?Math.max(env.lamp,env.rain*.57):v.brake?.97:.38*env.lamp;
+      glow(p[0],p[1],radius,color,power*.52);
+      glow(p[0],p[1],radius*2.9,color,power*.085);
+      if(v.type==='cab'&&front&&s===1){
+        const roof=Pw(v.x,v.h+.07,v.z+v.dir*.25);
+        if(roof){
+          ctx.fillStyle='#352613';ctx.textAlign='center';ctx.textBaseline='middle';
+          ctx.font='bold '+Math.max(3,.092*F/roof[2])+'px Arial';ctx.fillText('TAXI',roof[0],roof[1]);
+        }
+      }
+    }
+    return;
+  }
   const T = v.type, lowTop = T === 'car' ? .88 : T === 'cab' ? 1.0 : T === 'bus' ? v.h - .45 : v.h - .05;
   poly('rgba(0,0,0,.30)', [x0 - .12, .01, z0 - .12, x1 + .12, .01, z0 - .12, x1 + .12, .01, z1 + .12, x0 - .12, .01, z1 + .12]);
   // inset hull keeps the volume solid between the painted faces

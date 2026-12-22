@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' rx='9' fill='%23101820'/%3E%3Cpath fill='%2344edb1' d='M22 4 9 23h9l-2 13 15-20H21z'/%3E%3C/svg%3E">
 <title>Last Mile — a London delivery ride</title>
 <meta name="description" content="An endless, procedurally generated first-person shift as a London food-delivery rider.">
 <style>
@@ -21,13 +22,15 @@
   .btns{position:fixed;right:14px;top:12px;display:flex;gap:8px}
   .btns button{background:rgba(0,0,0,.35);color:#fff;border:1px solid rgba(255,255,255,.25);border-radius:6px;padding:5px 10px;font-size:12px;cursor:pointer;backdrop-filter:blur(4px)}
   .btns button:hover{background:rgba(255,255,255,.18)}
-  #intro{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;background:rgba(6,8,12,.55);backdrop-filter:blur(3px);transition:opacity .8s;text-align:center;padding:24px;box-sizing:border-box}
+  #intro{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;background:linear-gradient(180deg,#03070c40,#03070caa 43%,#04081170);transition:opacity .8s;text-align:center;padding:24px;box-sizing:border-box}
   #intro.gone{opacity:0;pointer-events:none}
-  #intro h1{font-size:clamp(32px,6vw,64px);margin:0 0 6px;font-weight:800;letter-spacing:-.02em}
+  #intro .city{color:#7dffcd;font-size:11px;font-weight:800;letter-spacing:.24em;text-shadow:0 1px 8px #000}
+  #intro h1{font-size:clamp(52px,8vw,108px);margin:0 0 6px;line-height:1.08;font-weight:900;letter-spacing:-.065em;font-style:italic;text-transform:uppercase;text-shadow:0 4px 32px #0008}
+  @media(max-width:540px){#hud{font-size:11px;left:10px}.btns{top:auto;bottom:9px;right:9px;opacity:.75}.btns button{font-size:10px}#street{left:10px}}
   #intro p{margin:6px 0;max-width:34em;opacity:.8;line-height:1.5}
   #go{margin-top:22px;background:#1fbf8f;color:#04241c;border:0;border-radius:999px;padding:14px 34px;font-size:17px;font-weight:800;cursor:pointer}
   #go:hover{background:#3fe0b0}
-  .hint{font-size:12px;opacity:.55;margin-top:14px}
+  .hint{font-size:12px;opacity:.85;text-shadow:0 1px 5px #000;margin-top:14px}
 </style>
 </head>
 <body>
@@ -37,12 +40,14 @@
 <div id="cap"><div id="capWho"></div><div id="capTxt"></div></div>
 <div class="btns"><button id="mute">Sound on</button><button id="fs">Fullscreen</button></div>
 <div id="intro">
+  <div class="city">LONDON &nbsp; / &nbsp; ELECTRIC DELIVERY</div>
   <h1>Last Mile</h1>
-  <p>An endless shift as a London delivery rider, seen over the handlebars of an electric moped. Nobody is driving but the rider — just watch: offers, rain, red lights, stairs, the odd wrong door.</p>
+  <p>Ride along on an endless shift through London. The rider takes the orders and handles the traffic. You just watch.</p>
   <button id="go">Start the shift</button>
-  <div class="hint">Best with sound · M mutes · F for fullscreen · add ?t=18.5 (hour) or ?w=rain to the address</div>
+  <div class="hint">Best with sound &nbsp; · &nbsp; M to mute &nbsp; · &nbsp; F for fullscreen</div>
 </div>
 <script src="js/core.js"></script>
+<script src="js/voices.js"></script>
 <script src="js/audio.js"></script>
 <script src="js/world.js"></script>
 <script src="js/world2.js"></script>
@@ -58,6 +63,14 @@
 <script src="js/trees.js"></script>
 <script src="js/selfie.js"></script>
 <script src="js/story.js"></script>
+<script src="js/vendor/three.min.js"></script>
+<script src="js/geometry.js"></script>
+<script src="js/storefront.js"></script>
+<script src="js/cars.js"></script>
+<script src="js/figures.js"></script>
+<script src="js/city.js"></script>
+<script src="js/interiors.js"></script>
+<script src="js/cockpit.js"></script>
 <script src="js/main.js"></script>
 </body>
 </html>
